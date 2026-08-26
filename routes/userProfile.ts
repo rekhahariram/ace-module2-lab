@@ -7,6 +7,7 @@ import { type Request, type Response, type NextFunction } from 'express'
 import { AllHtmlEntities as Entities } from 'html-entities'
 import config from 'config'
 import fs from 'node:fs/promises'
+import vm from 'node:vm'
 
 import * as challengeUtils from '../lib/challengeUtils'
 import { themes } from '../views/themes/themes'
@@ -58,7 +59,36 @@ export function getUserProfile () {
         if (!code) {
           throw new Error('Username is null')
         }
-        username = eval(code) // eslint-disable-line no-eval
+        const forbiddenPatterns = [
+          /\bprocess\b/i,
+          /\brequire\b/i,
+          /\bexec\b/i,
+          /\bspawn\b/i,
+          /\bchild_process\b/i,
+          /\bglobal\b/i,
+          /\bwindow\b/i,
+          /\bdocument\b/i,
+          /\bconstructor\b/i,
+          /\bprototype\b/i,
+          /\b__proto__\b/i,
+          /\bFunction\b/i,
+          /\beval\b/i,
+          /\bfs\b/i,
+          /\bos\b/i,
+          /\bimport\b/i,
+          /\bmainModule\b/i,
+          /\bReflect\b/i,
+          /\bProxy\b/i,
+          /\bObject\b/i,
+          /\bthis\b/i,
+          /\barguments\b/i
+        ]
+        const hasForbidden = forbiddenPatterns.some(pattern => pattern.test(code))
+        if (hasForbidden) {
+          throw new Error('Forbidden pattern in username expression')
+        }
+        const result = vm.runInNewContext(code, Object.create(null), { timeout: 100 })
+        username = result !== undefined && result !== null ? String(result) : ''
       } catch (err) {
         username = '\\' + username
       }
